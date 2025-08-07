@@ -1,10 +1,25 @@
 import { NextRequest } from 'next/server';
 import { verifyAuth, createApiResponse, createApiError } from '@/lib/api/auth-middleware';
-import { createServiceRoleClient } from '@/lib/supabase/server';
+import { createServiceRoleClient, createAuthServerClient } from '@/lib/supabase/server';
 
 export async function GET(request: NextRequest) {
+  // Tentar auth normal primeiro
   const { user, error: authError } = await verifyAuth(request);
-  if (authError || !user) {
+  
+  let finalUser = user;
+  
+  // Se não conseguiu auth via header, tentar via cookies
+  if (authError && !user) {
+    try {
+      const authClient = createAuthServerClient();
+      const { data: { user: cookieUser } } = await authClient.auth.getUser();
+      finalUser = cookieUser;
+    } catch (cookieError) {
+      return createApiError('Não autenticado', 401);
+    }
+  }
+  
+  if (!finalUser) {
     return createApiError('Não autenticado', 401);
   }
 
@@ -13,8 +28,8 @@ export async function GET(request: NextRequest) {
     
     // Buscar perfil e configurações em paralelo
     const [profileResult, settingsResult] = await Promise.all([
-      supabase.from('user_profiles').select('*').eq('id', user.id).single(),
-      supabase.from('user_settings').select('*').eq('user_id', user.id).single()
+      supabase.from('user_profiles').select('*').eq('id', finalUser.id).single(),
+      supabase.from('user_settings').select('*').eq('user_id', finalUser.id).single()
     ]);
 
     const profile = profileResult.error ? null : profileResult.data;

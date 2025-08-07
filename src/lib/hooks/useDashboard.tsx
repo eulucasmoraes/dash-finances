@@ -6,7 +6,7 @@ import { useApi } from '@/lib/hooks/useApi';
 import type { DashboardApiResponse } from '@/lib/types/api';
 
 export function useDashboard() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { data, loading, error, get } = useApi<DashboardApiResponse>('/api/dashboard');
 
   const loadDashboardData = useCallback(async () => {
@@ -14,12 +14,24 @@ export function useDashboard() {
       console.log('⚠️ [useDashboard] Sem usuário, não carregando dados');
       return;
     }
+    
+    // Aguardar um pouco se auth ainda está carregando
+    if (authLoading) {
+      console.log('⚠️ [useDashboard] Auth ainda carregando, aguardando...');
+      return;
+    }
+    
     console.log('📊 [useDashboard] Carregando dados do dashboard...');
     await get();
-  }, [user?.id, get]);
+  }, [user?.id, authLoading, get]);
 
   useEffect(() => {
-    loadDashboardData();
+    // Adicionar um pequeno delay para garantir que auth terminou
+    const timer = setTimeout(() => {
+      loadDashboardData();
+    }, 100);
+    
+    return () => clearTimeout(timer);
   }, [loadDashboardData]);
 
   const refreshData = useCallback(() => {
@@ -36,7 +48,7 @@ export function useDashboard() {
     accounts: data?.accounts || [],
     recentTransactions: data?.recentTransactions || [],
     activeGoals: data?.activeGoals || [],
-    isLoading: loading,
+    isLoading: loading || authLoading,
     error: error,
     refreshData,
   };
